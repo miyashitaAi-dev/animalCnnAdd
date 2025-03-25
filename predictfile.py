@@ -36,6 +36,12 @@ load_dotenv()
 
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
 
+# デバッグモードの設定
+app.config['DEBUG'] = False
+
+# ファイルアップロードの制限
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB
+
 if not os.path.exists(UPLOAD_FOLDER):
     os.makedirs(UPLOAD_FOLDER)
 
@@ -80,14 +86,13 @@ def upload_file():
                 image = image.convert('RGB')
                 image = image.resize((image_size, image_size))
                 data = np.asarray(image) / 255.0
-                X = np.array([data], dtype=np.float32)  # データ型を明示的に指定
+                X = np.array([data], dtype=np.float32)
 
                 # TFLiteモデルで予測
                 result = predict_with_tflite(X)
                 predicted = np.argmax(result)
                 percentage = int(result[predicted] * 100)
 
-                # 結果表示用HTMLを生成
                 result_html = f'''
                     <div class="result">
                         <h2>判定結果</h2>
@@ -99,8 +104,9 @@ def upload_file():
                 flash('エラーが発生しました')
                 print(e)
                 return redirect(request.url)
-        
-        return render_template('index.html', result_html=result_html)
+    
+    # GETリクエストの場合もここでレスポンスを返す
+    return render_template('index.html', result_html=result_html)
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
@@ -109,6 +115,15 @@ if __name__ == '__main__':
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
+# エラーハンドリング
+@app.errorhandler(500)
+def internal_error(error):
+    return render_template('index.html', result_html='<div class="error">サーバーエラーが発生しました</div>'), 500
+
+@app.errorhandler(404)
+def not_found_error(error):
+    return render_template('index.html', result_html='<div class="error">ページが見つかりません</div>'), 404
 
 
 def predict_with_tflite(image_data):
