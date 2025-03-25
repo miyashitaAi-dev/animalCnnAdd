@@ -1,1 +1,1 @@
-web: gunicorn predictfile:app
+web: gunicorn predictfile:predictfile.py
