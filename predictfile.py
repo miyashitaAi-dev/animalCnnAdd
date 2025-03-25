@@ -36,13 +36,9 @@ load_dotenv()
 
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
 
-if not os.path.exists(UPLOAD_FOLDER):app.secret_key = (
-    os.environ.get('SECRET_KEY') or  # 環境変数
-    os.environ.get('FLASK_SECRET_KEY') or  # 代替環境変数
-    secrets.token_hex(32)  # フォールバック
-)
+if not os.path.exists(UPLOAD_FOLDER):
     os.makedirs(UPLOAD_FOLDER)
-    
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.',1)[1].lower() in ALLOWED_EXTENSIONS
 
