@@ -1,4 +1,5 @@
 import os
+from dotenv import load_dotenv
 
 import secrets
 from flask import Flask, request, redirect, url_for, flash, send_from_directory, render_template
@@ -31,14 +32,15 @@ ALLOWED_EXTENSIONS = set(['png', 'jpg', 'gif'])
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
-# シークレットキーの設定を追加
+load_dotenv()
 
-# app.secret_key = secrets.token_hex(32) # アプリケーションを再起動するたびに
-# 新しいシークレットが作成されCookie署名も異なるため、セッションは有効になりません。
-app.secret_key = 'your-secret-key-here'  # 実際の運用では上記安全な値に変更
+app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
 
-
-if not os.path.exists(UPLOAD_FOLDER):
+if not os.path.exists(UPLOAD_FOLDER):app.secret_key = (
+    os.environ.get('SECRET_KEY') or  # 環境変数
+    os.environ.get('FLASK_SECRET_KEY') or  # 代替環境変数
+    secrets.token_hex(32)  # フォールバック
+)
     os.makedirs(UPLOAD_FOLDER)
     
 def allowed_file(filename):
