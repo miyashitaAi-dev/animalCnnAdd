@@ -1,4 +1,5 @@
 import os
+
 import secrets
 from flask import Flask, request, redirect, url_for, flash, send_from_directory, render_template
 from werkzeug.utils import secure_filename
@@ -15,7 +16,9 @@ model = None
 def load_model_once():
     global model
     if model is None:
-        model = load_model('./animal_cnn_aug.h5')
+        interpreter = tf.lite.Interpreter(model_path='./animal_cnn_aug_quantized.tflite')
+        interpreter.allocate_tensors()
+        model = interpreter
     return model
 
 classes = ["monkey", "cat", "crow"]
@@ -41,17 +44,25 @@ if not os.path.exists(UPLOAD_FOLDER):
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.',1)[1].lower() in ALLOWED_EXTENSIONS
 
-model = None
-
-def load_model_once():
-    global.model
-    if model is None:
-        model = load_model('./animal_cnn_aug.h5')
-    return model
+# モデル予測部分を修正
+def predict_with_tflite(image_data):
+    interpreter = load_model_once()
+    input_details = interpreter.get_input_details()
+    output_details = interpreter.get_output_details()
+    
+    # 入力データの形状を調整
+    input_shape = input_details[0]['shape']
+    interpreter.set_tensor(input_details[0]['index'], image_data.reshape(input_shape))
+    
+    # 推論実行
+    interpreter.invoke()
+    
+    # 結果取得
+    return interpreter.get_tensor(output_details[0]['index'])[0]
 
 @app.route('/', methods=['GET', 'POST'])
 def upload_file():
-    result_html = ''  # 結果表示用の変数を初期化
+    result_html = ''
     if request.method == 'POST':
         if 'file' not in request.files:
             flash('ファイルがありません')
@@ -62,22 +73,20 @@ def upload_file():
             return redirect(request.url)
         if file and allowed_file(file.filename):
             try:
-                model = load_model_once()
                 filename = secure_filename(file.filename)
                 file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
                 filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
 
-                model = load_model('./animal_cnn_aug.h5')
-
+                # 画像の前処理
                 image = Image.open(filepath)
                 image = image.convert('RGB')
                 image = image.resize((image_size, image_size))
                 data = np.asarray(image) / 255.0
-                X = []
-                X.append(data)
-                X = np.array(X)
-                result = model.predict([X])[0]
-                predicted = result.argmax()
+                X = np.array([data], dtype=np.float32)  # データ型を明示的に指定
+
+                # TFLiteモデルで予測
+                result = predict_with_tflite(X)
+                predicted = np.argmax(result)
                 percentage = int(result[predicted] * 100)
 
                 # 結果表示用HTMLを生成
@@ -93,14 +102,30 @@ def upload_file():
                 print(e)
                 return redirect(request.url)
         
-            return render_template('index.html', result_html=result_html)
+        return render_template('index.html', result_html=result_html)
 
 if __name__ == '__main__':
-    port = int(os.environ.get("POST", 5000))
-    app.run(hos="0.0.0.0", port=port)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
     
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
 
+def predict_with_tflite(image_data):
+    try:
+        interpreter = load_model_once()
+        if interpreter is None:
+            raise ValueError("モデルの読み込みに失敗しました")
+            
+        input_details = interpreter.get_input_details()
+        output_details = interpreter.get_output_details()
+        
+        interpreter.set_tensor(input_details[0]['index'], image_data)
+        interpreter.invoke()
+        
+        return interpreter.get_tensor(output_details[0]['index'])[0]
+    except Exception as e:
+        print(f"予測エラー: {str(e)}")
+        raise
