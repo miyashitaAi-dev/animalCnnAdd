@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<meta charset="UTF-8">
+<head>
+    <title>ファイルをアップロードして判定</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="upload-form">
+        <h1>ファイルをアップロードして判定</h1>
+        <form method="post" enctype="multipart/form-data">
+            <p><input type="file" name="file">
+            <input type="submit" value="判定する">
+        </form>
+    </div>
+    {% if result_html %}
+        {{ result_html|safe }}
+    {% endif %}
+</body>
+</html>
